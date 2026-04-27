@@ -1,35 +1,3 @@
-# import requests
-
-# BASE_URL = "https://api.fda.gov/drug/label.json"
-
-
-# def fetch_drug(drug_name: str):
-#     try:
-#         response = requests.get(
-#             BASE_URL,
-#             params={
-#                 "search": f"openfda.generic_name:{drug_name}",
-#                 "limit": 1,
-#             },
-#             timeout=10,
-#         )
-#         response.raise_for_status()
-
-#         data = response.json()
-#         results = data.get("results", [])
-
-#         if not results:
-#             return {"error": "FDA data not found", "drug": drug_name}
-
-#         return results[0]
-#     except Exception:
-#         return {
-#             "error": "FDA data not found",
-#             "drug": drug_name,
-#         }
-
-# backend/app/services/openfda.py
-
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional

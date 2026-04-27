@@ -29,6 +29,8 @@ Your task is to classify the user's request into exactly one of the following in
 Rules:
 - Extract structured fields where possible
 - Do not hallucinate missing drug names
+- If the user refers indirectly ("it", "this drug", "that medication")
+  and a current drug exists in session, classify as follow_up
 - If unclear, return invalid
 - Always return only structured output
 """
@@ -143,7 +145,7 @@ QA_PROMPT = ChatPromptTemplate.from_messages(
             """
 Drug: {drug_name}
 
-FDA Evidence:
+FDA Evidence (from session memory/cache):
 {fda_data}
 
 User Question:

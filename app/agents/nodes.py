@@ -6,6 +6,10 @@ from app.agents.schemas import (
     IntentOutput,
     ComparisonOutput,
 )
+from app.agents.state import (
+    cache_fda_result,
+    get_cached_fda_result,
+)
 from app.agents.state import DocPalState
 from app.core.llm import (
     intent_llm,
@@ -41,15 +45,19 @@ def _ensure_cache(state: DocPalState) -> Dict[str, dict]:
 
 
 def _safe_get_fda(state: DocPalState, drug_name: str) -> dict:
-    cache = _ensure_cache(state)
+    """
+    Session-aware FDA fetch with persistent caching.
+    """
+    cached = get_cached_fda_result(state, drug_name)
 
-    key = drug_name.lower().strip()
+    if cached:
+        return cached
 
-    if key in cache:
-        return cache[key]
+    result = fetch_fda_label(drug_name)
 
-    result = fetch_fda_label(key)
-    cache[key] = result
+    if "error" not in result:
+        cache_fda_result(state, drug_name, result)
+
     return result
 
 
@@ -91,6 +99,22 @@ def classify_intent_node(state: DocPalState) -> DocPalState:
 
     if result.intent == "invalid":
         state["response"] = result.reason or INVALID_REQUEST_MESSAGE
+    
+    if result.intent == "invalid" and current_drug:
+        lowered = user_message.lower()
+
+        followup_markers = [
+            "it",
+            "this drug",
+            "that medication",
+            "can i take",
+            "side effects",
+            "during pregnancy",
+            "with alcohol",
+        ]
+
+        if any(marker in lowered for marker in followup_markers):
+            state["intent"] = "follow_up"
 
     return state
 
@@ -111,6 +135,8 @@ def qa_node(state: DocPalState) -> DocPalState:
     if "error" in fda_data:
         state["response"] = NO_DATA_FOUND_MESSAGE
         return state
+
+    state["current_drug"] = drug_name
 
     sections = _extract_sections(fda_data)
 
@@ -138,13 +164,16 @@ def follow_up_node(state: DocPalState) -> DocPalState:
         state["response"] = INVALID_REQUEST_MESSAGE
         return state
 
-    fda_data = _safe_get_fda(state, drug_name)
+    cached = get_cached_fda_result(state, drug_name)
 
-    if "error" in fda_data:
+    if not cached:
+        cached = _safe_get_fda(state, drug_name)
+
+    if "error" in cached:
         state["response"] = NO_DATA_FOUND_MESSAGE
         return state
 
-    sections = _extract_sections(fda_data)
+    sections = _extract_sections(cached)
 
     prompt = QA_PROMPT.format(
         drug_name=drug_name,

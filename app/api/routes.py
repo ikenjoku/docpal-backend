@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, status
+from uuid import uuid4
+from app.core.session_store import session_store
+from app.agents.state import append_message
 from app.core.observability import trace_event, trace_error
 from app.agents.schemas import ChatRequest, ChatResponse
 from app.agents.state import create_initial_state
@@ -65,7 +68,32 @@ async def chat(payload: ChatRequest) -> ChatResponse:
                 "message": payload.message,
             },
         )
+        # -------------------------------------------------------------
+        # Load existing session OR create new one
+        # -------------------------------------------------------------
+        session_id = payload.session_id
+
+        if session_id and session_store.exists(session_id):
+            state = session_store.get_session(session_id)
+
+            append_message(state, "user", payload.message)
+            state["current_question"] = payload.message
+
+        else:
+            state = create_initial_state(payload.message)
+            session_id = session_id or str(uuid4())
+
         result = run_docpal_graph(state)
+        # -------------------------------------------------------------
+        # Persist updated session
+        # -------------------------------------------------------------
+        session_store.update_session(session_id, result)
+
+        # -------------------------------------------------------------
+        # Build response
+        # -------------------------------------------------------------
+        response_text = result.get("response") or "No response generated."
+
         trace_event(
             "chat_request_completed",
             {
@@ -79,12 +107,13 @@ async def chat(payload: ChatRequest) -> ChatResponse:
         return ChatResponse(
             success=True,
             response=response_text,
-            session_id=payload.session_id,
+            session_id=session_id,
             metadata={
                 "intent": result.get("intent"),
                 "current_drug": result.get("current_drug"),
                 "comparison_pair": result.get("comparison_pair"),
                 "errors": result.get("errors", []),
+                "cache_size": len(result.get("fda_cache", {})),
             },
         )
 

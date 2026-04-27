@@ -142,12 +142,12 @@ def cache_fda_result(
     payload: Dict[str, Any],
 ) -> None:
     """
-    Store FDA payload in session cache.
+    Persist FDA payload in session cache.
     """
-    if "fda_cache" not in state:
+    if "fda_cache" not in state or state["fda_cache"] is None:
         state["fda_cache"] = {}
 
-    state["fda_cache"][drug_name.lower()] = payload
+    state["fda_cache"][drug_name.lower().strip()] = payload
 
 
 def get_cached_fda_result(
@@ -155,10 +155,13 @@ def get_cached_fda_result(
     drug_name: str,
 ) -> Optional[Dict[str, Any]]:
     """
-    Retrieve cached FDA payload if available.
+    Retrieve FDA payload from cache if available.
     """
+    if not drug_name:
+        return None
+
     cache = state.get("fda_cache", {})
-    return cache.get(drug_name.lower())
+    return cache.get(drug_name.lower().strip())
 
 
 def add_error(
